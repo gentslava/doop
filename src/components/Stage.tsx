@@ -10,6 +10,7 @@ import { usePaper, type Paper } from '../lib/paper'
 import { roleOf, useStore } from '../lib/store'
 import { cn } from '../lib/utils'
 import { NO_INSETS, type StageInsets } from '../lib/viewFit'
+import { AgentOffscreenHint } from './AgentOffscreenHint'
 import { CanvasComments } from './CanvasComments'
 import { useCanvasDrawing } from './CanvasDrawing'
 import { Cursors } from './Cursors'
@@ -108,7 +109,7 @@ export function Stage({
   const { cameraPageRef, savedCamera } = usePageCamera(ref, canvasId)
   useCameraHover(ref)
   useHoldAnimationsWhileZooming()
-  useFollowCamera(ref, fitView)
+  useFollowCamera(ref, insetsRef)
   useFlyTo(ref, fitView, cameraPageRef)
   const followFrameLink = useStageLinks(ref, {
     canvasId,
@@ -215,6 +216,7 @@ export function Stage({
         </div>
       </ContextMenuArea>
       <FollowFrame />
+      <AgentOffscreenHint stageRef={ref} insetsRef={insetsRef} />
 
       {covered && <StageLoading opening={!canvasId} area={bounds ?? insets} />}
       <StageToolRail
