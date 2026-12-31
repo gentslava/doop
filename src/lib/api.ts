@@ -309,6 +309,8 @@ export const api = {
   setCanvasThumbnail: (id: string, frameId: string | null) =>
     call('PUT /api/canvases/:id/thumbnail', { id, body: { frameId } }),
   renameCanvas: (id: string, name: string) => call('PATCH /api/canvases/:id', { id, body: { name, actor: actor() } }),
+  setCanvasIconPack: (id: string, iconPack: string | null) =>
+    call('PATCH /api/canvases/:id', { id, body: { iconPack, actor: actor() } }),
   setLinkAccess: (id: string, linkAccess: LinkAccess) => call('PATCH /api/canvases/:id', { id, body: { linkAccess } }),
   publishCanvas: (id: string, listing: RouteBody<'PUT /api/canvases/:id/publish'>) =>
     call('PUT /api/canvases/:id/publish', { id, body: listing }),
@@ -342,6 +344,7 @@ export const api = {
   /* agent keys: bearer credentials for headless MCP clients */
   createAgentKey: (name: string) => call('POST /api/agent-keys', { body: { name } }),
   deleteAgentKey: (keyId: string) => call('DELETE /api/agent-keys/:id', { id: keyId }),
+  clearAgentHistory: (name: string) => call('DELETE /api/agent-history/:name', { name }),
   listMcpConnections: () => call('GET /api/mcp-connections'),
   disconnectMcpClient: (clientId: string) => call('DELETE /api/mcp-connections/:clientId', { clientId }),
   /* GitHub repos connected as import sources */

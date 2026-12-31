@@ -15,6 +15,7 @@ import {
   type RunnerProvider,
 } from '../../shared/agentRunner'
 import { isLocalProvider } from '../../shared/localAgent'
+import { fallbackModelName } from '../../shared/modelMenu'
 import { useT, type PlainMessageKey } from '@/lib/i18n'
 import {
   DropdownMenu,
@@ -31,6 +32,7 @@ import { MenuButton } from './ui/menu-button'
 /* the brand mark each connection's models wear in the picker */
 const PROVIDER_MARK: Partial<Record<RunnerProvider, Brand>> = {
   'claude-local': 'claude',
+  'antigravity-cloud': 'gemini',
   'opencode-local': 'opencode',
   'anthropic-key': 'claude',
   chatgpt: 'openai',
@@ -67,8 +69,8 @@ const CLAUDE_EFFORT_BLURBS: Record<string, PlainMessageKey> = {
   max: 'models.claudeEffortMaxBlurb',
 }
 
-function modelName(models: RunnerOption[], id: string): string {
-  return models.find((m) => m.id === id)?.name ?? id
+function modelName(models: RunnerOption[], id: string, provider?: RunnerProvider): string {
+  return models.find((m) => m.id === id)?.name ?? (id ? fallbackModelName(id, provider) : id)
 }
 
 /**
@@ -89,29 +91,23 @@ export function ModelPicker({ disabled = false }: { disabled?: boolean }) {
   const resolved = resolveRunnerPick(runners, stored)
   /* the picked account's live catalog, asked for once the menu opens; the
      other connections show their curated menus */
-  const liveKind = resolved && !isLocalProvider(resolved.runner.provider) ? resolved.runner.provider : undefined
+  const liveKind =
+    resolved && !isLocalProvider(resolved.runner.provider) && resolved.runner.provider !== 'antigravity-cloud'
+      ? resolved.runner.provider
+      : undefined
   const catalog = useAgentModels(liveKind, open)
   /* The live catalog is also the metadata used when the composer submits a
      task. Keep that external store current when a model's efforts change. */
   useEffect(() => {
-    if (liveKind !== 'mistral-sub' || !catalog?.live) return
-    useRunnerPick.setState((state) =>
-      state.runners
-        ? {
-            runners: {
-              ...state.runners,
-              runners: state.runners.runners.map((runner) =>
-                runner.provider === liveKind ? { ...runner, models: catalog.models } : runner,
-              ),
-            },
-          }
-        : state,
-    )
+    if (!liveKind || !catalog?.live) return
+    useRunnerPick.getState().setLiveCatalog(liveKind, catalog.models)
   }, [liveKind, catalog])
   const modelsOf = (runner: AgentRunner): RunnerOption[] =>
     runner.provider === liveKind && catalog?.live ? catalog.models : runner.models
 
-  const label = resolved ? modelName(modelsOf(resolved.runner), resolved.pick.model ?? '') : 'Doop Agent'
+  const label = resolved
+    ? modelName(modelsOf(resolved.runner), resolved.pick.model ?? '', resolved.runner.provider)
+    : 'Doop Agent'
   const mark = resolved ? PROVIDER_MARK[resolved.runner.provider] : undefined
   /* the effort reads after the model, lighter, as in Settings */
   const efforts = resolved ? runnerEfforts(resolved.runner, resolved.pick.model ?? resolved.runner.model) : undefined

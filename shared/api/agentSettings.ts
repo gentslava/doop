@@ -28,7 +28,7 @@ export interface Allowance {
   connected: boolean
   /** connected a model account the Doop Agent itself can run on */
   byoModel: boolean
-  byoKind?: ModelAccountKind | LocalProvider
+  byoKind?: ModelAccountKind | LocalProvider | 'antigravity-cloud'
   /** the default account's email, so the UI can name what is connected */
   byoEmail?: string
   /** a custom provider's name, when that is the default */
@@ -113,6 +113,8 @@ export const agentSettingRoutes = {
     answer: json<AgentKeyInfo & { secret: string }>(),
   },
   'DELETE /api/agent-keys/:id': { answer: json<{ ok: true }>() },
+
+  'DELETE /api/agent-history/:name': { answer: json<{ ok: true; removed: number }>() },
 
   'GET /api/mcp-connections': { answer: json<McpConnectionInfo[]>() },
   'DELETE /api/mcp-connections/:clientId': { answer: json<{ ok: true }>() },
