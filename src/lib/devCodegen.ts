@@ -4,6 +4,8 @@ import safeParse from 'postcss-safe-parser'
 import selectorParser, { type Node as SelectorNode, type Selector } from 'postcss-selector-parser'
 import { findComponent, parseStyle, USE_TAG, type ComponentDef } from '../../shared/components.ts'
 import { DOOP_ATTR_PREFIX } from '../../shared/doopAttrs.ts'
+import { findIconPack } from '../../shared/iconPack.ts'
+import { normalizeDoopIcons, resolveIconRef } from '../../shared/iconTag.ts'
 import { elementIs } from '../../shared/parse5Select.ts'
 
 export type StyleMap = Readonly<Record<string, string | number>>
@@ -26,6 +28,8 @@ export interface DevCodegenInput {
   className?: string
   /** Known design token names (e.g. `['--color-primary']`). */
   tokenNames?: readonly string[]
+  /** Default icon pack for bare `<doop-icon name="...">` elements. */
+  iconPack?: string | null
 }
 
 interface CssModulesOutput {
@@ -815,7 +819,7 @@ function extractBodyNodes(html: string): {
   styles: string[]
   documentElements: Tree.Element[]
 } {
-  const trimmed = html.trim()
+  const trimmed = normalizeDoopIcons(html.trim())
   if (!trimmed) return { nodes: [], styles: [], documentElements: [] }
   const isFullDoc = /<!doctype\s+html|<html\b|<body\b/i.test(trimmed)
   const styles: string[] = []
@@ -1336,6 +1340,7 @@ function isInlineSibling(node: Tree.ChildNode | undefined, allowUseTag: boolean)
   if (isTextNode(node)) return isMeaningfulText(node.value)
   if (!isElement(node)) return false
   if (node.tagName === USE_TAG) return allowUseTag
+  if (node.tagName === 'doop-icon') return true
   return INLINE_ELEMENTS.has(node.tagName)
 }
 
@@ -1351,12 +1356,74 @@ function formatJsxText(raw: string, hasPrevInline: boolean, hasNextInline: boole
   return `${hasLeadingWs && hasPrevInline ? "{' '}" : ''}${escaped}${hasTrailingWs && hasNextInline ? "{' '}" : ''}`
 }
 
+function iconNumericAttr(raw: string | undefined): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  const match = /^(\d+(?:\.\d+)?)(?:px)?$/i.exec(trimmed)
+  return match ? match[1]! : null
+}
+
+function renderDoopIconJsx(
+  node: Tree.Element,
+  iconPack: string | null | undefined,
+  tracker: ImportTracker,
+  pad: string,
+): string | null {
+  const attr = (name: string) => node.attrs.find((a) => a.name === name)?.value?.trim()
+  const rawName = attr('name')
+  if (!rawName) return null
+  const ref = resolveIconRef(rawName, iconPack)
+  if (!ref) return null
+  const spec = findIconPack(ref.prefix)
+  const size = attr('size')
+  const sizeNum = iconNumericAttr(size)
+  const stroke = attr('stroke')
+  const strokeNum = iconNumericAttr(stroke)
+  const color = attr('color')
+  const cls = attr('class') ?? attr('classname')
+  const props: string[] = []
+  if (spec?.reactPackage && spec.reactStyle === 'lucide') {
+    const local = registerImport(tracker, spec.reactPackage, toPascalCase(ref.icon))
+    if (sizeNum) props.push(`size={${sizeNum}}`)
+    else if (size) props.push(`size=${JSON.stringify(size)}`)
+    if (strokeNum) props.push(`strokeWidth={${strokeNum}}`)
+    if (color) props.push(`color=${JSON.stringify(color)}`)
+    if (cls) props.push(`className=${JSON.stringify(cls)}`)
+    return `${pad}<${local}${props.length ? ` ${props.join(' ')}` : ''} />`
+  }
+  if (spec?.reactPackage && spec.reactStyle === 'tabler') {
+    const local = registerImport(tracker, spec.reactPackage, `Icon${toPascalCase(ref.icon)}`)
+    if (sizeNum) props.push(`size={${sizeNum}}`)
+    else if (size) props.push(`size=${JSON.stringify(size)}`)
+    if (strokeNum) props.push(`stroke={${strokeNum}}`)
+    if (color) props.push(`color=${JSON.stringify(color)}`)
+    if (cls) props.push(`className=${JSON.stringify(cls)}`)
+    return `${pad}<${local}${props.length ? ` ${props.join(' ')}` : ''} />`
+  }
+  if (spec?.reactPackage && spec.reactStyle === 'phosphor') {
+    const local = registerImport(tracker, spec.reactPackage, toPascalCase(ref.icon))
+    if (sizeNum) props.push(`size={${sizeNum}}`)
+    else if (size) props.push(`size=${JSON.stringify(size)}`)
+    if (color) props.push(`color=${JSON.stringify(color)}`)
+    if (cls) props.push(`className=${JSON.stringify(cls)}`)
+    return `${pad}<${local}${props.length ? ` ${props.join(' ')}` : ''} />`
+  }
+  const local = registerImport(tracker, '@iconify/react', 'Icon')
+  props.push(`icon=${JSON.stringify(`${ref.prefix}:${ref.icon}`)}`)
+  if (sizeNum) props.push(`width={${sizeNum}} height={${sizeNum}}`)
+  else if (size) props.push(`width=${JSON.stringify(size)} height=${JSON.stringify(size)}`)
+  if (color) props.push(`color=${JSON.stringify(color)}`)
+  if (cls) props.push(`className=${JSON.stringify(cls)}`)
+  return `${pad}<${local} ${props.join(' ')} />`
+}
+
 function renderJsxChildren(
   children: readonly Tree.ChildNode[],
   depth: number,
   components: readonly DevComponentRef[],
   tracker: ImportTracker,
   preserveWhitespace: boolean,
+  iconPack?: string | null,
 ): string[] {
   const pad = '  '.repeat(depth)
   const rendered: string[] = []
@@ -1374,6 +1441,7 @@ function renderJsxChildren(
       preserveWhitespace,
       isInlineSibling(prev, allowUseTag),
       isInlineSibling(next, allowUseTag),
+      iconPack,
     )
     if (line !== null) rendered.push(line.startsWith(pad) ? line : `${pad}${line}`)
   }
@@ -1388,6 +1456,7 @@ function renderJsxNode(
   preserveWhitespace = false,
   hasPrevInline = false,
   hasNextInline = false,
+  iconPack?: string | null,
 ): string | null {
   const pad = '  '.repeat(depth)
 
@@ -1404,8 +1473,12 @@ function renderJsxNode(
   if (node.tagName === 'style' || node.tagName === 'script') return null
 
   if (node.tagName === 'template' && 'content' in node) {
-    const inner = renderJsxChildren(node.content.childNodes, depth, components, tracker, preserveWhitespace)
+    const inner = renderJsxChildren(node.content.childNodes, depth, components, tracker, preserveWhitespace, iconPack)
     return inner.length > 0 ? inner.join('\n') : null
+  }
+
+  if (node.tagName === 'doop-icon') {
+    return renderDoopIconJsx(node, iconPack, tracker, pad)
   }
 
   if (node.tagName === USE_TAG) {
@@ -1418,7 +1491,7 @@ function renderJsxNode(
     const localName = registerImport(tracker, importPath, exportName)
     const boolProps = new Set((def?.props ?? []).filter((prop) => prop.type === 'boolean').map((prop) => prop.name))
     const attrs = renderJsxAttrs(node, true, boolProps)
-    const children = renderJsxChildren(node.childNodes, depth + 1, components, tracker, preserveWhitespace)
+    const children = renderJsxChildren(node.childNodes, depth + 1, components, tracker, preserveWhitespace, iconPack)
     if (children.length === 0) return `${pad}<${localName}${attrs} />`
     return `${pad}<${localName}${attrs}>\n${children.join('\n')}\n${pad}</${localName}>`
   }
@@ -1428,7 +1501,7 @@ function renderJsxNode(
   if (VOID_ELEMENTS.has(tag)) return `${pad}<${tag}${attrs} />`
 
   const nextPreserve = preserveWhitespace || RAW_WHITESPACE_TAGS.has(tag)
-  const children = renderJsxChildren(node.childNodes, depth + 1, components, tracker, nextPreserve)
+  const children = renderJsxChildren(node.childNodes, depth + 1, components, tracker, nextPreserve, iconPack)
 
   if (children.length === 0) return `${pad}<${tag}${attrs} />`
   if (
@@ -1446,6 +1519,7 @@ function buildReactTsx(
   nodes: readonly Tree.ChildNode[],
   componentName: string,
   components: readonly DevComponentRef[],
+  iconPack?: string | null,
 ): string {
   const safeName = toSafeComponentName(componentName)
   const tracker: ImportTracker = { byPath: new Map(), usedLocals: new Set([safeName]), componentName: safeName }
@@ -1459,8 +1533,8 @@ function buildReactTsx(
     visible.length === 0
       ? ['    null']
       : visible.length === 1
-        ? [renderJsxNode(visible[0]!, 2, components, tracker) ?? '    null']
-        : ['    <>', ...renderJsxChildren(visible, 3, components, tracker, false), '    </>']
+        ? [renderJsxNode(visible[0]!, 2, components, tracker, false, false, false, iconPack) ?? '    null']
+        : ['    <>', ...renderJsxChildren(visible, 3, components, tracker, false, iconPack), '    </>']
 
   const imports = formatImports(tracker)
   const fnBlock = `export function ${safeName}() {\n  return (\n${bodyLines.join('\n')}\n  )\n}`
@@ -1478,7 +1552,12 @@ export function generateDevCode(input: DevCodegenInput): DevCodegenOutput {
   const mergedForTailwind =
     input.styles && Object.keys(input.styles).length > 0 ? input.styles : extractRootStyles(input.html)
   const tailwind = stylesToTailwind(mergedForTailwind, input.tokenNames)
-  const reactTsx = buildReactTsx(nodes, input.componentName ?? 'GeneratedComponent', input.components ?? [])
+  const reactTsx = buildReactTsx(
+    nodes,
+    input.componentName ?? 'GeneratedComponent',
+    input.components ?? [],
+    input.iconPack,
+  )
 
   return { css, cssModules, tailwind, reactTsx }
 }

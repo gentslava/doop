@@ -133,6 +133,7 @@ export function DevModePanel({ frame, html }: { frame: Frame; html: string }) {
   const t = useT()
   const tokens = useStore((s) => s.canvas?.tokens ?? NO_TOKENS)
   const components = useStore((s) => s.canvas?.components ?? NO_COMPONENTS)
+  const iconPack = useStore((s) => s.canvas?.iconPack ?? s.canvas?.workspaceIconPack ?? null)
   const selectedElement = useStore((s) => s.selectedElement)
   const [format, setFormat] = useState<CodeFormat>('css')
   const [showTokensCss, setShowTokensCss] = useState(false)
@@ -158,8 +159,9 @@ export function DevModePanel({ frame, html }: { frame: Frame; html: string }) {
         componentName: frame.name || 'FrameComponent',
         className: 'frame',
         tokenNames,
+        iconPack,
       }),
-    [html, elementStyles, components, frame.name, tokenNames],
+    [html, elementStyles, components, frame.name, tokenNames, iconPack],
   )
 
   const activeCode = useMemo(() => {

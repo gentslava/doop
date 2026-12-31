@@ -471,3 +471,26 @@ describe('auditTokenUsage', () => {
     expect(audit.coverageRatio).toBe(1)
   })
 })
+
+describe('doop-icon React TSX codegen', () => {
+  it('emits real icon library imports and JSX for lucide, tabler, phosphor, and iconify fallback', () => {
+    const out = generateDevCode({
+      componentName: 'NavIcons',
+      iconPack: 'lucide',
+      html: `<nav>
+        <doop-icon name="folder-open" size="16" stroke="1.75" color="var(--ink)" />
+        <doop-icon name="tabler:wallet" size="18" stroke="1.5"></doop-icon>
+        <doop-icon name="ph:archive" size="20"></doop-icon>
+        <doop-icon name="heroicons:cog-6-tooth" size="16"></doop-icon>
+      </nav>`,
+    })
+    expect(out.reactTsx).toContain("import { FolderOpen } from 'lucide-react'")
+    expect(out.reactTsx).toContain("import { IconWallet } from '@tabler/icons-react'")
+    expect(out.reactTsx).toContain("import { Archive } from '@phosphor-icons/react'")
+    expect(out.reactTsx).toContain("import { Icon } from '@iconify/react'")
+    expect(out.reactTsx).toContain('<FolderOpen size={16} strokeWidth={1.75} color="var(--ink)" />')
+    expect(out.reactTsx).toContain('<IconWallet size={18} stroke={1.5} />')
+    expect(out.reactTsx).toContain('<Archive size={20} />')
+    expect(out.reactTsx).toContain('<Icon icon="heroicons:cog-6-tooth" width={16} height={16} />')
+  })
+})
