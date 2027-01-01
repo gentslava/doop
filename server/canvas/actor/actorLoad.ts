@@ -181,6 +181,8 @@ const ACTOR_FIELDS = [
   'y',
   'width',
   'height',
+  'widthMode',
+  'heightMode',
   'createdAt',
   'updatedAt',
   'updatedBy',

@@ -3,11 +3,39 @@ import type { CanvasGuide, CanvasPageInfo, Frame } from '../../../shared/types'
 
 export type Direction = 'undo' | 'redo'
 export type Patch = Partial<
-  Pick<Frame, 'name' | 'pageId' | 'html' | 'x' | 'y' | 'width' | 'height' | 'hidden' | 'locked' | 'z' | 'rotation'>
+  Pick<
+    Frame,
+    | 'name'
+    | 'pageId'
+    | 'html'
+    | 'x'
+    | 'y'
+    | 'width'
+    | 'height'
+    | 'widthMode'
+    | 'heightMode'
+    | 'hidden'
+    | 'locked'
+    | 'z'
+    | 'rotation'
+  >
 >
 export type Snapshot = Pick<
   Frame,
-  'canvasId' | 'pageId' | 'name' | 'html' | 'x' | 'y' | 'width' | 'height' | 'hidden' | 'locked' | 'z' | 'rotation'
+  | 'canvasId'
+  | 'pageId'
+  | 'name'
+  | 'html'
+  | 'x'
+  | 'y'
+  | 'width'
+  | 'height'
+  | 'widthMode'
+  | 'heightMode'
+  | 'hidden'
+  | 'locked'
+  | 'z'
+  | 'rotation'
 >
 
 export type Replacement = { cleanup: Pick<Frame, 'id' | 'updatedAt'>[] }

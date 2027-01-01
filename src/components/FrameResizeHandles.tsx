@@ -35,11 +35,14 @@ export function FrameResizeHandles({
   rotation = 0,
   onStart,
   onRotateStart,
+  onFit,
 }: {
   /** the frame's current rotation, which turns the rotate cursors with it */
   rotation?: number
   onStart: (e: React.PointerEvent<HTMLDivElement>, handle: ResizeHandle) => void
   onRotateStart: (e: React.PointerEvent<HTMLDivElement>, corner: RotateCorner) => void
+  /** Double-click an edge or corner to fit that axis (or both) to content. */
+  onFit?: (axes: 'width' | 'height' | 'both') => void
 }) {
   const t = useT()
   return (
@@ -85,6 +88,11 @@ export function FrameResizeHandles({
               cursor: handleCursor(handle),
             }}
             onPointerDown={(e) => onStart(e, handle)}
+            onDoubleClick={(e) => {
+              if (!onFit) return
+              e.stopPropagation()
+              onFit(horizontal ? 'height' : 'width')
+            }}
             onContextMenu={keepGrip}
           />
         )
@@ -106,6 +114,11 @@ export function FrameResizeHandles({
               cursor: handleCursor(handle),
             }}
             onPointerDown={(e) => onStart(e, handle)}
+            onDoubleClick={(e) => {
+              if (!onFit) return
+              e.stopPropagation()
+              onFit('both')
+            }}
             onContextMenu={keepGrip}
           >
             <div className={GRIP_CLASS} style={{ width: GRIP_SIZE, height: GRIP_SIZE }} />
