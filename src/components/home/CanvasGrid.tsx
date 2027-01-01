@@ -1,11 +1,12 @@
 import type { ListedCanvas } from '../../../shared/api/canvases'
 import type { CanvasMeta } from '../../../shared/types'
+import { cn } from '@/lib/utils'
 import { useT } from '../../lib/i18n'
 import { timeAgo } from '../../lib/time'
 import { AgentTile } from '../AgentIcon'
 import { FramePreview } from '../FramePreview'
 import { Badge } from '../ui/badge'
-import { BuildingIcon, PlusIcon } from '../ui/icons'
+import { BuildingIcon, FolderIcon, PlusIcon } from '../ui/icons'
 import { Pressable } from '../ui/pressable'
 import { Skeleton } from '../ui/skeleton'
 import { MetaLine, Tile, TileBody, TileCover } from '../ui/tile'
@@ -18,6 +19,8 @@ export function CanvasGrid({
   loading,
   actionsOf,
   workspaceName,
+  folderName,
+  className,
   onClaim,
   onCreate,
 }: {
@@ -26,12 +29,21 @@ export function CanvasGrid({
   actionsOf: (canvas: CanvasMeta) => CanvasActions
   /** the workspace a tile names; none while that workspace is the one in view */
   workspaceName: (canvas: CanvasMeta) => string | undefined
+  /** the folder a tile names while browsing all canvases of a workspace */
+  folderName?: (canvas: CanvasMeta) => string | undefined
+  className?: string
   onClaim: (canvas: CanvasMeta) => void
   onCreate: () => void
 }) {
   const t = useT()
   return (
-    <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3.5 xs:grid-cols-[repeat(auto-fill,minmax(230px,1fr))] md:gap-[18px]">
+    <div
+      data-view="grid"
+      className={cn(
+        'mt-4 grid grid-cols-[minmax(0,1fr)] gap-3.5 xs:grid-cols-[repeat(auto-fill,minmax(230px,1fr))] md:gap-[18px]',
+        className,
+      )}
+    >
       {loading && [0, 1, 2, 3].map((i) => <Skeleton key={i} index={i} shape="tile" aspect="5/3" />)}
       {canvases.map((c) => (
         <Tile key={c.id}>
@@ -43,7 +55,7 @@ export function CanvasGrid({
             <TileBody className="flex items-center gap-2.5">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-body font-medium">{c.name}</div>
-                <Meta canvas={c} onClaim={() => onClaim(c)} workspace={workspaceName(c)} />
+                <Meta canvas={c} onClaim={() => onClaim(c)} workspace={workspaceName(c)} folder={folderName?.(c)} />
               </div>
               <PeopleStack canvas={c} />
             </TileBody>
@@ -93,7 +105,17 @@ function AgentStack({ canvas }: { canvas: ListedCanvas }) {
   )
 }
 
-function Meta({ canvas: c, onClaim, workspace }: { canvas: CanvasMeta; onClaim: () => void; workspace?: string }) {
+function Meta({
+  canvas: c,
+  onClaim,
+  workspace,
+  folder,
+}: {
+  canvas: CanvasMeta
+  onClaim: () => void
+  workspace?: string
+  folder?: string
+}) {
   const owner = c.people?.[0]
   const t = useT()
   return (
@@ -121,8 +143,15 @@ function Meta({ canvas: c, onClaim, workspace }: { canvas: CanvasMeta; onClaim: 
         <span>{t('home.edited', { time: timeAgo(c.updatedAt) })}</span>
       )}
       {workspace && (
-        <span className="inline-flex min-w-0 items-center gap-1 truncate" title={t('home.inWorkspace', { workspace })}>
-          <BuildingIcon width={11} height={11} aria-hidden /> {workspace}
+        <span className="inline-flex min-w-0 items-center gap-1" title={t('home.inWorkspace', { workspace })}>
+          <BuildingIcon width={11} height={11} className="flex-none" aria-hidden />
+          <span className="truncate">{workspace}</span>
+        </span>
+      )}
+      {folder && (
+        <span className="inline-flex min-w-0 items-center gap-1" title={t('home.inFolder', { folder })}>
+          <FolderIcon width={11} height={11} className="flex-none" aria-hidden />
+          <span className="truncate">{folder}</span>
         </span>
       )}
     </MetaLine>
