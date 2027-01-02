@@ -1,6 +1,6 @@
 import type express from 'express'
 import { extensions } from '../../extensions.ts'
-import { createImportedWebpageFrame } from '../webpageImport.ts'
+import { createImportedWebpageFrame, fitImportedWebpageFrameHeight } from '../webpageImport.ts'
 import {
   ArchiveAccessError,
   ArchivePaywallError,
@@ -161,8 +161,9 @@ export function mountImportRoutes(app: express.Express): void {
           failures.push({ url: capture.url, error: landed.ok ? 'canvas not found' : landed.error.message })
           continue
         }
-        frames.push(landed.result)
-        rowHeight = Math.max(rowHeight, imported.height)
+        const landedFrame = await fitImportedWebpageFrameHeight(landed.result, actor)
+        frames.push(landedFrame)
+        rowHeight = Math.max(rowHeight, landedFrame.height)
         column++
         if (column === columns) {
           column = 0

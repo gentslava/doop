@@ -54,4 +54,51 @@ describe('agent webpage import', () => {
     )
     expect(result).toEqual({ imported, frame })
   })
+
+  it('returns hug heightMode when fitHeight succeeds and keeps fixed full height on fallback', async () => {
+    const actor: Actor = { name: 'Test Agent', kind: 'agent', color: '#123456', owner: 'Test Owner' }
+    const imported = {
+      title: 'Long landing page',
+      width: 1280,
+      height: 13_510,
+      html: '<!doctype html><html><body>Tall source</body></html>',
+    }
+    const created: Frame = {
+      id: 'frame-2',
+      canvasId: 'canvas-1',
+      name: imported.title,
+      x: 10,
+      y: 20,
+      width: imported.width,
+      height: imported.height,
+      html: imported.html,
+      createdAt: 1,
+      updatedAt: 1,
+      updatedBy: actor.name,
+    }
+    const importPage: typeof import('../server/imports/importer.ts').importPage = vi.fn(async () => imported)
+    const createFrame: import('../server/canvas/canvasWrites.ts').CreateImportedFrame = vi.fn(async () => created)
+
+    const hugged = await createImportedWebpageFrame(
+      { canvasId: 'canvas-1', url: 'example.com/tall', actor },
+      {
+        importPage,
+        createFrame,
+        fitHeight: vi.fn(async (frame: Frame): Promise<Frame> => ({ ...frame, height: 13_524, heightMode: 'hug' })),
+      },
+    )
+    expect(hugged.frame?.heightMode).toBe('hug')
+    expect(hugged.frame?.height).toBe(13_524)
+
+    const fallback = await createImportedWebpageFrame(
+      { canvasId: 'canvas-1', url: 'example.com/100vh', actor },
+      {
+        importPage,
+        createFrame,
+        fitHeight: vi.fn(async (frame: Frame): Promise<Frame> => frame),
+      },
+    )
+    expect(fallback.frame?.heightMode).toBeUndefined()
+    expect(fallback.frame?.height).toBe(13_510)
+  })
 })

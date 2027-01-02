@@ -4,15 +4,34 @@ import { fromPage } from '../canvas/frames/importMarker.ts'
 import { frameImportedFrom } from '../canvas/frames/storedText.ts'
 import { importPage, normalizeImportUrl, type ImportedPage } from './importer.ts'
 
+type ImportedHeightFitter = (frame: Frame, actor: Actor) => Promise<Frame>
+
 interface WebpageImportDependencies {
   importPage: typeof importPage
   createFrame: CreateImportedFrame
+  fitHeight?: ImportedHeightFitter
+}
+
+let fitImportedHeight: ImportedHeightFitter | undefined
+
+/** Wire the post-import height fitter from `server/wiring.ts` so `imports/`
+ *  does not depend up into `agents/`. */
+export function fitImportedHeightThrough(hook: ImportedHeightFitter | undefined): void {
+  fitImportedHeight = hook
+}
+
+/** Measure and apply `heightMode: "hug"` after landing a webpage snapshot.
+ *  When unwired, unavailable, or rejected (e.g. a `100vh` shell), leave
+ *  `heightMode` as fixed with the full captured height up to 16384px. */
+export async function fitImportedWebpageFrameHeight(frame: Frame, actor: Actor): Promise<Frame> {
+  return fitImportedHeight ? fitImportedHeight(frame, actor) : frame
 }
 
 const dependencies: WebpageImportDependencies = {
   importPage,
   createFrame: (canvasId, input, actor) =>
     runImportWrite('webpage import', canvasId, { type: 'create-frame', input, actor, stripUnextractableInline: true }),
+  fitHeight: fitImportedWebpageFrameHeight,
 }
 
 export interface ImportedWebpageFrame {
@@ -42,7 +61,7 @@ export async function createImportedWebpageFrame(
   deps: WebpageImportDependencies = dependencies,
 ): Promise<ImportedWebpageFrame> {
   const imported = await deps.importPage(input.url, { includePreview: input.includePreview })
-  const frame = await deps.createFrame(
+  const created = await deps.createFrame(
     input.canvasId,
     {
       name: imported.title.slice(0, 80),
@@ -52,5 +71,6 @@ export async function createImportedWebpageFrame(
     },
     input.actor,
   )
+  const frame = created && deps.fitHeight ? await deps.fitHeight(created, input.actor) : created
   return { imported, frame }
 }

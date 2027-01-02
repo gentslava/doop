@@ -19,6 +19,10 @@ import { typistIn } from './realtime/rooms.ts'
 import { broadcast, listeningCanvases } from './realtime/broadcast.ts'
 import { agentTouch } from './realtime/presence.ts'
 import { wireFrameAutoFit } from './agents/frameAutoFit.ts'
+import { fitFrameNow } from './agents/frameFit.ts'
+import { checkpoint } from './db/writes/journal.ts'
+import { rendererAvailable } from './render/screenshot.ts'
+import { fitImportedHeightThrough } from './imports/webpageImport.ts'
 
 export function wireServices(): void {
   actions.wire(broadcast, agentTouch, listeningCanvases)
@@ -30,6 +34,19 @@ export function wireServices(): void {
      write entry: wired here, once, rather than by importing it */
   wireCanvasWrites()
   wireFrameAutoFit()
+  fitImportedHeightThrough(async (frame, actor) => {
+    if (!rendererAvailable()) return frame
+    await checkpoint()
+    const canvas = store.getCanvas(frame.canvasId)
+    if (!canvas) return frame
+    try {
+      const fitted = await fitFrameNow(canvas, frame.id, 'height', actor, { setMode: true })
+      if (fitted.ok) return fitted.value.frame
+    } catch {
+      /* Fall back to the fixed full captured height below. */
+    }
+    return store.getFrame(frame.id) ?? frame
+  })
   /* asset bookkeeping (no deletion): every upload records its canvas, and
      asset_refs tracks which frames reference which assets, kept in sync on
      every durable frame write (db/persist.ts). Nothing is ever deleted;
